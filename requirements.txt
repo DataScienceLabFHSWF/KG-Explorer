@@ -41,6 +41,7 @@ tqdm>=4.66.0
 
 # Ontology generation
 rdflib>=7.0.0
+pyshacl>=0.30,<0.32
 
 # Web frontend
 streamlit>=1.33.0

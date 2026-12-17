@@ -158,6 +158,15 @@ Scope: text input → GraphQA dispatch → formatted result display with entity 
 
 ## Priority 4 — Ontology & Semantic Improvements (Lower Risk, Long-Term Value)
 
+> **Status:** `python -m analysis.ontology_conformance` (`run_analysis.py --only conformance`)
+> now produces a ranked ontology/KG review queue. It found a 26-class `subClassOf`
+> cycle (from FCA-derived axioms), 14 duplicate classes, and no typed property with a
+> real domain/range. Fix these before 4.2/4.3 give meaningful results. See
+> [GAP_AND_FALLACY_MEASURES.md](GAP_AND_FALLACY_MEASURES.md).
+> For an independently curated ontology, use the
+> [offline validator](GAP_AND_FALLACY_MEASURES.md#validating-a-curated-ontology)
+> and supply SHACL shapes for project-specific KG constraints.
+
 ### 4.1  Link to upper ontologies
 
 The generated OWL ontology is standalone. For interoperability:

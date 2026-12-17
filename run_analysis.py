@@ -44,6 +44,7 @@ MODULES = {
     "communities": "analysis.community_scoped",
     "embeddings":  "analysis.graph_embeddings",
     "grapheval":   "analysis.graph_evaluation",
+    "conformance": "analysis.ontology_conformance",
 }
 
 

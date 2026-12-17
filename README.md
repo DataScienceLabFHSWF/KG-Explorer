@@ -88,6 +88,9 @@ FusionData/
 │   ├── gap_analysis_agent.py   # Integrated gap synthesis (LLM-optional)
 │   ├── zipf_analysis.py        # Zipf's law validation
 │   ├── ontology_generator.py   # OWL 2 ontology from KG structure
+│   ├── ontology_conformance.py # Ontology↔KG gap/fallacy review queue
+│   ├── ontology_validation.py # Offline validation for curated OWL/RDF files
+│   ├── kg_review_hints.py      # Review hints for any RDF ontology + KG
 │   └── graph_qa.py             # Graph query interface (7 modes)
 │
 ├── data/                       # NER JSON source files
@@ -110,6 +113,7 @@ FusionData/
 ├── docs/                       # Documentation
 │   ├── FINDINGS_REPORT.md      # Detailed analysis results
 │   ├── NEXT_STEPS.md           # Handoff / roadmap for next developer
+│   ├── GAP_AND_FALLACY_MEASURES.md # Literature map: ontology-aware gap/fallacy measures
 │   ├── WHAT_IS_THIS.md         # Quick explainer (English)
 │   ├── WAS_IST_DAS.md          # Quick explainer (German)
 │   ├── implementation_guides.md
@@ -122,6 +126,32 @@ FusionData/
 ```
 
 ---
+
+## Validate a curated ontology
+
+```powershell
+python -m analysis.ontology_validation --ontology .\curated.ttl
+python -m analysis.ontology_validation --ontology .\curated.ttl --data .\kg.ttl --shapes .\constraints.ttl
+```
+
+The checker does not start Neo4j or edit the ontology. It writes JSON and a CSV
+review queue and can fail a CI job on confirmed errors. See the
+[validation guide](docs/GAP_AND_FALLACY_MEASURES.md#validating-a-curated-ontology)
+for the checks, exit codes, and supported RDF formats.
+
+## Review hints for any ontology + KG
+
+```powershell
+python -m analysis.kg_review_hints --ontology .\onto.ttl --kg .\kg.ttl
+python -m analysis.kg_review_hints --ontology .\onto.ttl --kg .\kg.ttl --context-predicate ex:mentionedIn --graded ex:outperforms
+```
+
+This works on any RDF ontology and instance graph (named classes, object and
+datatype properties; no class-expression or cardinality reasoning); it does not
+need Neo4j or
+the fusion pipeline. It writes ranked review questions (gaps, fallacies,
+ontology issues) to `review_hints.json` and `review_hints.csv`. See the
+[review-hints guide](docs/GAP_AND_FALLACY_MEASURES.md#review-hints-for-any-kg).
 
 ## Data Loading
 
