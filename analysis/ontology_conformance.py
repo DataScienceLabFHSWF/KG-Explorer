@@ -823,7 +823,8 @@ def check_uninstantiated_properties(kg: KGView, onto: Ontology) -> list[Issue]:
     used = {_norm(rel) for _, rel, _, _ in kg.edges}
     issues = []
     for spec in onto.properties.values():
-        if spec.name.startswith("coOccurs") or spec.name in ("typedRelation", "coOccursWith"):
+        name = _display_name(spec.name)
+        if name.startswith("coOccurs") or name in ("typedRelation", "coOccursWith"):
             continue
         if _norm(spec.name) not in used:
             issues.append(Issue(

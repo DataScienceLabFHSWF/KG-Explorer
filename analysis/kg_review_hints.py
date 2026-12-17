@@ -831,6 +831,90 @@ def check_open_context_triangles(pair: Counter, member_of: dict[str, set[str]], 
     return _cap_per_entity(candidates, per_entity), stats
 
 
+def check_context_holes(pair: Counter, kg: KGView, onto: Ontology, *, min_support: int = 2,
+                        max_degree: int = 100, max_wedges: int = 2_000_000,
+                        per_entity: int = 5) -> tuple[list[Issue], dict]:
+    """Persistent 1-cycles of the shared-context graph that typed relations do not fill.
+
+    At support level k, a chordless 4-cycle a-b-c-d (each ring pair shares
+    >= k contexts, both diagonals fewer) is a 1-dimensional hole of the flag
+    complex. It is born at the weakest ring pair and dies once the stronger
+    diagonal reaches the level, so ``birth - death`` is its persistence in
+    shared-context counts. A typed relation across a diagonal fills the hole
+    (relative homology), so such cycles are not reported.
+    """
+    def support(u: str, v: str) -> int:
+        return pair.get((u, v) if u < v else (v, u), 0)
+
+    adj: dict[str, set[str]] = defaultdict(set)
+    for (a, b), n in pair.items():
+        if n >= min_support:
+            adj[a].add(b)
+            adj[b].add(a)
+    typed = {frozenset((s, o)) for s, _, o, _ in kg.edges if s != o}
+
+    # Wedges a-b-c with a, c not adjacent at this level, grouped by diagonal (a, c).
+    middles: dict[tuple[str, str], list[str]] = defaultdict(list)
+    wedges = 0
+    truncated = False
+    for b in sorted(adj):
+        if len(adj[b]) > max_degree:
+            continue
+        for a, c in combinations(sorted(adj[b]), 2):
+            if c in adj[a]:
+                continue
+            wedges += 1
+            if wedges > max_wedges:
+                truncated = True
+                break
+            middles[(a, c)].append(b)
+        if truncated:
+            break
+
+    primary = primary_types(kg, onto)
+    seen: set[frozenset] = set()
+    candidates = []
+    filled = 0
+    max_persistence = 0
+    for (a, c), mids in sorted(middles.items()):
+        for b, d in combinations(mids, 2):
+            if d in adj[b]:
+                continue
+            key = frozenset((frozenset((a, c)), frozenset((b, d))))
+            if key in seen:
+                continue
+            seen.add(key)
+            if frozenset((a, c)) in typed or frozenset((b, d)) in typed:
+                filled += 1
+                continue
+            ring = [support(a, b), support(b, c), support(c, d), support(d, a)]
+            diag = (support(a, c), support(b, d))
+            birth, death = min(ring), max(diag)
+            persistence = birth - death
+            max_persistence = max(max_persistence, persistence)
+            typed_ring = sum(frozenset(p) in typed for p in ((a, b), (b, c), (c, d), (d, a)))
+            severity = round(min(0.8, 0.3 + 0.1 * math.log2(persistence + 1)), 3)
+            classes = sorted({_label(onto, primary[e]) for e in (a, b, c, d) if e in primary})
+            verdicts = "; ".join(
+                f"{x}-{y}: {_schema_verdict(onto, primary.get(x), primary.get(y))}"
+                for x, y in ((a, c), (b, d)))
+            candidates.append((severity, (a, b, c, d), Issue(
+                "gap", "context_hole", severity, subject=f"{a}, {b}, {c}, {d}",
+                obj=", ".join(classes),
+                evidence=f"ring {a}-{b}-{c}-{d}-{a} shares {ring} contexts "
+                         f"({typed_ring}/4 typed); diagonals {a}-{c} {diag[0]}, "
+                         f"{b}-{d} {diag[1]}; persists for support levels {death + 1}-{birth}; "
+                         f"{verdicts}",
+                question=f"'{a}', '{b}', '{c}' and '{d}' are studied in a ring of pairs, but "
+                         f"'{a}'/'{c}' and '{b}'/'{d}' rarely together. Is there a direct link "
+                         "across the ring, or are these separate lines of work?",
+            )))
+    stats = {"holes": len(candidates), "holes_filled_by_typed_relations": filled,
+             "max_persistence": max_persistence,
+             "wedges_examined": min(wedges, max_wedges), "wedges_truncated": truncated}
+    return _cap_per_entity(candidates, per_entity), stats
+
+
 def check_unlinked_context_pairs(pair: Counter, kg: KGView, onto: Ontology,
                                  same_as: list[tuple[str, str]], *, min_support: int = 2,
                                  per_entity: int = 5) -> list[Issue]:
@@ -948,6 +1032,10 @@ def run_checks(inputs: Inputs, settings: Settings) -> tuple[list[Issue], dict]:
             pair, member_of, kg, checked, min_support=settings.min_pair_support,
             per_entity=settings.max_hints_per_entity)
         issues += triangles
+        holes, hole_stats = check_context_holes(
+            pair, kg, checked, min_support=settings.min_pair_support,
+            max_degree=settings.max_degree, per_entity=settings.max_hints_per_entity)
+        issues += holes
         issues += check_unlinked_context_pairs(
             pair, kg, checked, inputs.same_as, min_support=settings.min_pair_support,
             per_entity=settings.max_hints_per_entity)
@@ -956,7 +1044,7 @@ def run_checks(inputs: Inputs, settings: Settings) -> tuple[list[Issue], dict]:
         issues += check_class_pair_gaps(kg, checked)
         topology["contexts"] = {
             "contexts": len(inputs.contexts), "oversized_contexts_skipped": skipped,
-            "entity_pairs": len(pair), **tri_stats,
+            "entity_pairs": len(pair), **tri_stats, **hole_stats,
         }
 
     summary = summary_measures(kg, onto, issues)

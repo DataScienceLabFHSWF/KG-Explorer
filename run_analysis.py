@@ -45,6 +45,7 @@ MODULES = {
     "embeddings":  "analysis.graph_embeddings",
     "grapheval":   "analysis.graph_evaluation",
     "conformance": "analysis.ontology_conformance",
+    "review_hints": "analysis.export_kg_rdf",
 }
 
 

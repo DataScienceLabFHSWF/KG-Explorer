@@ -91,6 +91,7 @@ FusionData/
 │   ├── ontology_conformance.py # Ontology↔KG gap/fallacy review queue
 │   ├── ontology_validation.py # Offline validation for curated OWL/RDF files
 │   ├── kg_review_hints.py      # Review hints for any RDF ontology + KG
+│   ├── export_kg_rdf.py        # Neo4j KG -> RDF export + review hints
 │   └── graph_qa.py             # Graph query interface (7 modes)
 │
 ├── data/                       # NER JSON source files
@@ -152,6 +153,9 @@ need Neo4j or
 the fusion pipeline. It writes ranked review questions (gaps, fallacies,
 ontology issues) to `review_hints.json` and `review_hints.csv`. See the
 [review-hints guide](docs/GAP_AND_FALLACY_MEASURES.md#review-hints-for-any-kg).
+For the fusion KG in Neo4j, `python run_analysis.py --only review_hints` exports
+it to `output/fusion_kg.ttl` (papers as contexts) and writes the hints to
+`output/review_hints/`.
 
 ## Data Loading
 

@@ -190,6 +190,7 @@ annotations rather than reported as undeclared.
 | `open_triad` | gap | **Triadic closure in the typed-relation flag complex.** Wedge a–b–c whose class pattern is closed by a direct a–c relation in ≥ 50 % of ≥ 20 instances, but not here | — |
 | `comparison_cycle` | fallacy | **HodgeRank** on `--graded` properties: least-squares global ranking; the residual (curl + harmonic) share is the inconsistency ratio, and strongly connected components of the net-preference graph are reported with their cyclic triads | `--graded` |
 | `open_context_triangle` | gap | **Missing 2-simplex.** Three entities pairwise share ≥ k contexts, but no context contains all three: the pairwise (flag) complex has a filled triangle that the context (Dowker) complex lacks | contexts |
+| `context_hole` | gap | **Persistent 1-cycle not filled by typed relations (relative H1).** A chordless ring a–b–c–d in which each ring pair shares ≥ k contexts but the diagonals a–c and b–d share fewer. It is born at the weakest ring pair and dies when the stronger diagonal reaches the level; the evidence gives that range of support levels. A typed relation across a diagonal fills the hole, so such rings are counted (`holes_filled_by_typed_relations`) but not reported | contexts |
 | `unlinked_context_pair` | gap | Pair shares ≥ k contexts but has no typed relation. Evidence says **KG gap** (ontology already has a fitting property) or **schema gap** (no property with a specific domain/range fits) | contexts |
 | `unsupported_relation` | fallacy | Typed statement whose endpoints occur in contexts but never in the same one: no source states it | contexts |
 | `unexplained_class_pair` | gap | Class pairs that co-occur in contexts much more than they are typed-linked | contexts |
@@ -198,8 +199,10 @@ annotations rather than reported as undeclared.
 this tool does not run Vietoris–Rips persistent homology (as `tda_analysis.py`
 does on co-occurrence weights). The shared-context count is the filtration
 parameter instead: `--min-pair-support` chooses the level at which the flag and
-context complexes are compared. Repeat the run at several levels to see which
-open triangles persist.
+context complexes are compared. For `context_hole`, the persistence range over
+all levels comes from a single run. For open triangles, repeat the run at
+several levels to see which ones persist. Chordless rings longer than four are
+not enumerated.
 
 **Output contract** (`schema_version: kg-review-hints/1`), intended for UIs such
 as the KG Workbench:
@@ -234,6 +237,31 @@ as the KG Workbench:
   are listed in `summary.ontology.complex_signatures_unchecked`. Cardinality and
   value restrictions (`owl:Restriction`) are not evaluated. OWL imports are not
   fetched.
+
+### Running it on the fusion KG
+
+[`analysis/export_kg_rdf.py`](../analysis/export_kg_rdf.py) exports the Neo4j
+KG to `output/fusion_kg.ttl` using the IRIs of the generated ontology, then runs
+the review hints into `output/review_hints/`:
+
+```powershell
+python run_analysis.py --only ontology review_hints   # regenerate the ontology, then export + hints
+python -m analysis.export_kg_rdf --no-review          # export only
+```
+
+- Entities become `fusionkb:` individuals (same local names as the ontology
+  generator), typed with the ontology class whose label matches their category.
+  Unmatched categories keep a `fusionkg:` IRI and appear as `undeclared_class`.
+- Typed Neo4j relations map to the property whose `fusionkg:neo4jRelType`
+  matches.
+- Papers are the contexts (`paper fusionkg:mentions entity`, passed as
+  `--member-predicate`), so open triangles and context holes are paper-level
+  gaps.
+- Relations marked `acyclic` in `RELATION_SEMANTICS` (`IS_TYPE_OF`,
+  `CONTAINS`, `REQUIRES`) are passed as `--acyclic` until the ontology declares
+  them as strict orders.
+- `CO_OCCURS_WITH` edges are not exported, because the paper contexts already
+  determine them.
 
 ## 4. Measures computed by `ontology_conformance.py`
 

@@ -388,3 +388,66 @@ d:cox a ex:Gene ; ex:relatedTo d:aspirin ; ex:note d:pain .
     assert "ex:color" in undeclared
     assert not undeclared & {"ex:relatedTo", "ex:note", "ex:dose", "skos:prefLabel"}
     assert report["summary"]["kg"]["literal_triples"] == 8
+
+
+def test_review_hints_context_holes_persistence_and_typed_filling():
+    from collections import Counter
+
+    from analysis import kg_review_hints as rh
+
+    onto = oc.Ontology({}, {}, {})
+    pair = Counter({("a", "b"): 5, ("b", "c"): 6, ("c", "d"): 5, ("a", "d"): 7, ("a", "c"): 1,
+                    ("w", "x"): 3, ("x", "y"): 3, ("y", "z"): 3, ("w", "z"): 3,
+                    ("w", "y"): 3, ("x", "z"): 3})  # second ring is a filled 4-clique
+    issues, stats = rh.check_context_holes(pair, oc.KGView({}, []), onto, min_support=2)
+    assert [i.subject for i in issues] == ["a, b, c, d"]
+    assert "persists for support levels 2-5" in issues[0].evidence
+    assert stats["holes"] == 1 and stats["max_persistence"] == 4
+    typed = oc.KGView({}, [("b", "r", "d", 1.0)])
+    issues, stats = rh.check_context_holes(pair, typed, onto, min_support=2)
+    assert not issues and stats["holes_filled_by_typed_relations"] == 1
+
+
+def test_export_kg_rdf_maps_to_ontology_and_feeds_review_hints(tmp_path):
+    from rdflib import Graph
+
+    from analysis import export_kg_rdf as ex
+    from analysis import kg_review_hints as rh
+
+    onto_ttl = """
+@prefix fusionkg: <http://fusionkg.2026/ontology#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+fusionkg:Device a owl:Class ; rdfs:label "Nuclear fusion device" .
+fusionkg:Fuel a owl:Class ; rdfs:label "Fuel" .
+fusionkg:neo4jRelType a owl:AnnotationProperty .
+fusionkg:uses a owl:ObjectProperty ; fusionkg:neo4jRelType "USES" ;
+    rdfs:domain fusionkg:Device ; rdfs:range fusionkg:Fuel .
+fusionkg:contains a owl:ObjectProperty ; fusionkg:neo4jRelType "CONTAINS" .
+"""
+    onto_path = tmp_path / "onto.ttl"
+    onto_path.write_text(onto_ttl, encoding="utf-8")
+    onto = Graph().parse(onto_path)
+    graph = ex.build_kg_graph(
+        onto,
+        {"tokamak": ["Nuclear Fusion Device"], "deuterium": ["Fuel"], "2010": ["Time reference"]},
+        [("tokamak", "USES", "deuterium"), ("deuterium", "USES", "tokamak"),
+         ("tokamak", "CONTAINS", "2010"), ("2010", "CONTAINS", "tokamak")],
+        [("p1", "tokamak"), ("p1", "deuterium"), ("p2", "2010")],
+        [("p1", "Tokamak fuels", 2020)],
+    )
+    kg_path = tmp_path / "kg.ttl"
+    graph.serialize(kg_path, format="turtle")
+    args = ex.review_args(onto_path, kg_path, onto, tmp_path / "out")
+    assert "--acyclic" in args and "<http://fusionkg.2026/ontology#contains>" in args
+    assert rh.main(args) == 0
+    report = json.loads((tmp_path / "out" / "review_hints.json").read_text(encoding="utf-8"))
+    found = {(h["kind"], h["subject"], h["relation"]) for h in report["hints"]}
+    assert ("domain_violation", "fusionkb:deuterium", "fusionkg:uses") in found
+    assert any(h["kind"] == "relation_cycle" and h["relation"] == "fusionkg:contains"
+               for h in report["hints"])
+    assert any(h["kind"] == "undeclared_class" and h["subject"] == "fusionkg:Time_reference"
+               for h in report["hints"])
+    assert any(h["kind"] == "unsupported_relation" and h["relation"] == "fusionkg:contains"
+               for h in report["hints"])
+    assert report["summary"]["topology"]["contexts"]["contexts"] == 2
